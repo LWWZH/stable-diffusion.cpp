@@ -185,9 +185,10 @@ namespace sd::dgl::models {
             *packed = {};
         report_run_progress("vae_decode");
         first_stage_model->clear_device_memory_error();
-        auto tiling_params                = first_stage_model->resolve_tiling_params(vae_tiling_params);
+        auto tiling_params                = first_stage_model->resolve_decode_tiling_params(vae_tiling_params, latents.shape()[0], latents.shape()[1], false);
         const bool prefer_temporal_tiling = decode_video && latents.dim() == 5 && latents.shape()[2] > 1 &&
                                             first_stage_model->can_temporal_tile_decode();
+        const int min_decode_tile_size    = first_stage_model->get_min_decode_tile_size();
         for (;;) {
             int tile_size_w = static_cast<int>(latents.shape()[0]);
             int tile_size_h = static_cast<int>(latents.shape()[1]);
@@ -199,7 +200,8 @@ namespace sd::dgl::models {
             }
             std::optional<sd::DryRun::Fallback> fallback;
             if (sd::DryRun::active() && sd::backend_fit::can_retry_vae_tiling(tiling_params, prefer_temporal_tiling,
-                                                                              tile_size_w, tile_size_h, first_stage_model->get_scale_factor()))
+                                                                              tile_size_w, tile_size_h, first_stage_model->get_scale_factor(),
+                                                                              min_decode_tile_size))
                 fallback.emplace();
             auto decoded = first_stage_model->decode(n_threads, latents, tiling_params, decode_video, circular_x, circular_y, false, packed);
             if (packed && !packed->empty()) {
@@ -215,7 +217,8 @@ namespace sd::dgl::models {
             }
             if (!sd::backend_fit::prepare_vae_tiling_retry(tiling_params, prefer_temporal_tiling,
                                                            first_stage_model->last_compute_status(),
-                                                           tile_size_w, tile_size_h, first_stage_model->get_scale_factor())) {
+                                                           tile_size_w, tile_size_h, first_stage_model->get_scale_factor(),
+                                                           min_decode_tile_size)) {
                 break;
             }
         }

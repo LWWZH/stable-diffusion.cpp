@@ -11,15 +11,21 @@ namespace sd::backend_fit {
         return std::min(size, std::max(4, size / 2));
     }
 
+    static int reduced_tile(int size, int min_size) {
+        return std::min(size, std::max(smaller_tile(size), std::min(min_size, size)));
+    }
+
     bool can_retry_vae_tiling(const sd::TilingConfig& tiling_params,
                               bool prefer_temporal_tiling,
                               int latent_tile_size_w,
                               int latent_tile_size_h,
-                              int scale_factor) {
+                              int scale_factor,
+                              int min_latent_tile_size) {
         if (prefer_temporal_tiling && !tiling_params.temporal_tiling)
             return true;
         return latent_tile_size_w > 0 && latent_tile_size_h > 0 && scale_factor > 0 &&
-               (smaller_tile(latent_tile_size_w) < latent_tile_size_w || smaller_tile(latent_tile_size_h) < latent_tile_size_h);
+               (reduced_tile(latent_tile_size_w, min_latent_tile_size) < latent_tile_size_w ||
+                reduced_tile(latent_tile_size_h, min_latent_tile_size) < latent_tile_size_h);
     }
 
     bool prepare_vae_tiling_retry(sd::TilingConfig& tiling_params,
@@ -27,10 +33,12 @@ namespace sd::backend_fit {
                                   ggml_status status,
                                   int latent_tile_size_w,
                                   int latent_tile_size_h,
-                                  int scale_factor) {
+                                  int scale_factor,
+                                  int min_latent_tile_size) {
         // Execution failures can leave the device unusable; tiling only helps with allocation failures.
         if (status != GGML_STATUS_ALLOC_FAILED ||
-            !can_retry_vae_tiling(tiling_params, prefer_temporal_tiling, latent_tile_size_w, latent_tile_size_h, scale_factor)) {
+            !can_retry_vae_tiling(tiling_params, prefer_temporal_tiling, latent_tile_size_w, latent_tile_size_h, scale_factor,
+                                  min_latent_tile_size)) {
             return false;
         }
         const char* retry_mode = nullptr;
@@ -38,8 +46,8 @@ namespace sd::backend_fit {
             tiling_params.temporal_tiling = true;
             retry_mode                    = tiling_params.enabled ? "spatial+temporal" : "temporal";
         } else {
-            const int tile_size_w     = smaller_tile(latent_tile_size_w);
-            const int tile_size_h     = smaller_tile(latent_tile_size_h);
+            const int tile_size_w     = reduced_tile(latent_tile_size_w, min_latent_tile_size);
+            const int tile_size_h     = reduced_tile(latent_tile_size_h, min_latent_tile_size);
             tiling_params.enabled     = true;
             tiling_params.rel_size_w  = 0.0f;
             tiling_params.rel_size_h  = 0.0f;
