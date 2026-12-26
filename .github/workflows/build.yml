@@ -996,9 +996,10 @@ jobs:
         run: |
           mkdir build
           cd build
+          # Compress multi-arch HIP bundles to keep x86-64 PC32 relocations within ±2 GiB.
           cmake .. -G Ninja \
             -DCMAKE_HIP_COMPILER="$(hipconfig -l)/clang" \
-            -DCMAKE_HIP_FLAGS="-mllvm --amdgpu-unroll-threshold-local=600" \
+            -DCMAKE_HIP_FLAGS="--offload-compress -mllvm --amdgpu-unroll-threshold-local=600" \
             -DCMAKE_BUILD_TYPE=Release \
             -DSD_HIPBLAS=ON \
             -DHIP_PLATFORM=amd \
